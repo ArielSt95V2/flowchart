@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Mermaid Diagram Editor</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.6.1/mermaid.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #f5f5f5;
+            --bg-container: #ffffff;
+            --bg-toolbar: #2c3e50;
+            --text-toolbar: #ffffff;
+            --btn-primary: #3498db;
+            --btn-primary-hover: #2980b9;
+            --btn-success: #27ae60;
+            --btn-success-hover: #229954;
+            --btn-danger: #e74c3c;
+            --btn-danger-hover: #c0392b;
+            --btn-warning: #f39c12;
+            --btn-disconnect: #e67e22;
+            --bg-diagram: #ffffff;
+            --bg-overlay: #ffffff;
+            --border-overlay: #3498db;
+            --bg-status: #ecf0f1;
+            --text-status: #7f8c8d;
+            --bg-code: #2c3e50;
+            --bg-code-input: #34495e;
+            --border-code-input: #4a5f7a;
+            --shadow-main: rgba(0,0,0,0.1);
+            --shadow-overlay: rgba(0,0,0,0.2);
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: var(--bg-main);
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: var(--bg-container);
+            border-radius: 10px;
+            box-shadow: 0 4px 20px var(--shadow-main);
+            overflow: hidden;
+            position: relative;
+        }
+
+        .toolbar {
+            background: var(--bg-toolbar);
+            color: var(--text-toolbar);
+            padding: 15px 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .toolbar button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            background: var(--btn-primary);
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .toolbar button:hover {
+            background: var(--btn-primary-hover);
+        }
+
+        .toolbar button.add-btn {
+            background: var(--btn-success);
+        }
+
+        .toolbar button.add-btn:hover {
+            background: var(--btn-success-hover);
+        }
+
+        .toolbar button.delete-btn {
+            background: var(--btn-danger);
+        }
+
+        .toolbar button.delete-btn:hover {
+            background: var(--btn-danger-hover);
+        }
+
+        .toolbar button.active {
+            background: var(--btn-warning);
+        }
+
+        .toolbar button.disconnect-active {
+            background: var(--btn-disconnect);
+        }
+
+        .diagram-container {
+            padding: 30px;
+            min-height: 500px;
+            position: relative;
+            background: var(--bg-diagram);
+        }
+
+        #diagram {
+            width: 100%;
+            min-height: 400px;
+        }
+
+        /* Make Mermaid elements interactive */
+        .node-interactive {
+            cursor: pointer;
+        }
+
+        .node-interactive:hover {
+            filter: drop-shadow(0 4px 8px rgba(52, 152, 219, 0.4));
+        }
+
+        .node-selected {
+            filter: drop-shadow(0 4px 8px rgba(231, 76, 60, 0.6));
+        }
+
+        .connecting .node-interactive {
+            cursor: crosshair;
+        }
+
+        .source-selected {
+            filter: drop-shadow(0 4px 8px rgba(39, 174, 96, 0.6));
+        }
+
+        .source-selected-disconnect {
+            filter: drop-shadow(0 4px 8px rgba(230, 126, 34, 0.6));
+        }
+
+        /* Edit overlay */
+        .edit-overlay {
+            position: absolute;
+            background: var(--bg-overlay);
+            border: 2px solid var(--border-overlay);
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 8px 25px var(--shadow-overlay);
+            z-index: 1000;
+            display: none;
+            min-width: 250px;
+        }
+
+        .edit-overlay input {
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 14px;
+            width: 100%;
+            margin-bottom: 10px;
+            box-sizing: border-box;
+        }
+
+        .edit-overlay .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .edit-overlay button {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .edit-overlay .save-btn {
+            background: #27ae60;
+            color: white;
+        }
+
+        .edit-overlay .cancel-btn {
+            background: #95a5a6;
+            color: white;
+        }
+
+        .status-bar {
+            background: var(--bg-status);
+            padding: 10px 20px;
+            font-size: 12px;
+            color: var(--text-status);
+            border-top: 1px solid #ddd;
+        }
+
+        .code-panel {
+            background: var(--bg-code);
+            color: white;
+            padding: 20px;
+            display: none;
+        }
+
+        .code-panel.active {
+            display: block;
+        }
+
+        .code-panel textarea {
+            width: 100%;
+            height: 200px;
+            background: var(--bg-code-input);
+            color: white;
+            border: 1px solid var(--border-code-input);
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            border-radius: 4px;
+            resize: vertical;
+        }
+
+        .feedback {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #27ae60;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 4px;
+            transform: translateX(100%);
+            transition: transform 0.3s;
+            z-index: 2000;
+        }
+
+        .feedback.show {
+            transform: translateX(0);
+        }
+
+        .feedback.error {
+            background: #e74c3c;
+        }
+
+        /* Config Sidebar */
+        .config-sidebar {
+            position: fixed;
+            top: 0;
+            right: -350px;
+            width: 350px;
+            height: 100vh;
+            background: var(--bg-container);
+            box-shadow: -2px 0 10px var(--shadow-overlay);
+            transition: right 0.3s ease;
+            z-index: 3000;
+            overflow-y: auto;
+        }
+
+        .config-sidebar.open {
+            right: 0;
+        }
+
+        .config-header {
+            background: var(--bg-toolbar);
+            color: var(--text-toolbar);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+        }
+
+        .config-content {
+            padding: 20px;
+        }
+
+        .config-section {
+            margin-bottom: 25px;
+        }
+
+        .config-section h3 {
+            margin: 0 0 15px 0;
+            color: var(--bg-toolbar);
+            font-size: 16px;
+            border-bottom: 2px solid var(--btn-primary);
+            padding-bottom: 5px;
+        }
+
+        .config-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding: 8px 0;
+        }
+
+        .config-item label {
+            font-size: 14px;
+            color: #333;
+            flex: 1;
+        }
+
+        .config-item input[type="color"] {
+            width: 50px;
+            height: 35px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .config-toggle {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: var(--btn-primary);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            font-size: 18px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px var(--shadow-overlay);
+            transition: all 0.3s;
+            z-index: 3001;
+        }
+
+        .config-toggle:hover {
+            background: var(--btn-primary-hover);
+            transform: scale(1.05);
+        }
+
+        .config-actions {
+            padding: 15px 20px;
+            border-top: 1px solid #ddd;
+            display: flex;
+            gap: 10px;
+        }
+
+        .config-actions button {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .reset-btn {
+            background: var(--btn-danger);
+            color: white;
+        }
+
+        .reset-btn:hover {
+            background: var(--btn-danger-hover);
+        }
+
+        .close-btn {
+            background: var(--bg-status);
+            color: var(--text-status);
+        }
+
+        .close-btn:hover {
+            background: #d5dbdb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="toolbar">
+            <button class="add-btn" onclick="addNode()">+ Add Node</button>
+            <button id="connectBtn" onclick="toggleConnectionMode()">🔗 Connect Nodes</button>
+            <button id="disconnectBtn" onclick="toggleDisconnectionMode()">🔓 Disconnect Nodes</button>
+            <button class="delete-btn" onclick="deleteSelected()">🗑️ Delete Selected</button>
+            <button onclick="toggleCodePanel()">📝 View Code</button>
+            <button onclick="exportDiagram()">📥 Export</button>
+            <button onclick="resetDiagram()">🔄 Reset</button>
+            <button onclick="document.getElementById('csvInput').click()">📤 Import CSV</button>
+            <input type="file" id="csvInput" accept=".csv" style="display:none" onchange="importCSV(event)">
+            <button onclick="toggleConfigSidebar()">⚙️ Config</button>
+            <span style="margin-left: auto; font-size: 12px;" id="modeIndicator">Click nodes to edit • Double-click to rename</span>
+        </div>
+
+        <div class="diagram-container">
+            <div id="diagram"></div>
+
+            <div class="edit-overlay" id="editOverlay">
+                <input type="text" id="editInput" placeholder="Enter node text">
+                
+                <div style="margin: 10px 0;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">Shape:</label>
+                    <select id="shapeSelect" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                        <option value="rect">Rectangle</option>
+                        <option value="round">Rounded Rectangle</option>
+                        <option value="circle">Circle</option>
+                        <option value="rhombus">Diamond</option>
+                        <option value="hexagon">Hexagon</option>
+                        <option value="stadium">Stadium</option>
+                    </select>
+                </div>
+                
+                <div style="margin: 10px 0;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">Color:</label>
+                    
+                    <!-- Recent Colors -->
+                    <div style="margin-bottom: 8px;">
+                        <label style="font-size: 12px; color: #666; margin-bottom: 3px; display: block;">Recent Colors:</label>
+                        <div id="recentColors" style="display: flex; gap: 5px; margin-bottom: 8px;"></div>
+                    </div>
+                    
+                    <!-- Color Picker and Hex Input -->
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <input type="color" id="colorPicker" style="width: 50px; height: 35px; border: 1px solid #ddd; border-radius: 4px;">
+                        <div style="flex: 1;">
+                            <input type="text" id="hexInput" placeholder="#3498db" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-family: monospace; text-transform: uppercase;">
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="margin: 10px 0;">
+                    <label style="display: block; margin-bottom: 5px; font-weight: bold;">Size:</label>
+                    <input type="range" id="sizeSlider" min="0.5" max="2" step="0.1" value="1" style="width: 100%; margin-bottom: 5px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 12px; color: #666;">
+                        <span>Small</span>
+                        <span id="sizeValue">1.0x</span>
+                        <span>Large</span>
+                    </div>
+                </div>
+                
+                <div class="button-group">
+                    <button class="save-btn" onclick="saveEdit()">Save</button>
+                    <button class="cancel-btn" onclick="cancelEdit()">Cancel</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="code-panel" id="codePanel">
+            <h3>Mermaid Code</h3>
+            <textarea id="codeEditor" placeholder="Edit the Mermaid diagram code here..."></textarea>
+            <div style="margin-top: 10px;">
+                <button onclick="applyCode()" style="background: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer;">Apply Changes</button>
+                <button onclick="toggleCodePanel()" style="background: #95a5a6; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; margin-left: 10px;">Close</button>
+            </div>
+        </div>
+
+        <div class="status-bar">
+            <span id="statusText">Ready • Click nodes to select • Double-click to edit • Use toolbar to add/connect/delete</span>
+        </div>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+
+    <!-- Config Sidebar -->
+    <div class="config-sidebar" id="configSidebar">
+        <div class="config-header">
+            <span>⚙️ Theme Configuration</span>
+            <button onclick="toggleConfigSidebar()" style="background: none; border: none; color: white; font-size: 20px; cursor: pointer;">×</button>
+        </div>
+        
+        <div class="config-content">
+            <div class="config-section">
+                <h3>Background Colors</h3>
+                <div class="config-item">
+                    <label>Main Background:</label>
+                    <input type="color" id="bgMain" value="#f5f5f5" onchange="updateColor('--bg-main', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Container Background:</label>
+                    <input type="color" id="bgContainer" value="#ffffff" onchange="updateColor('--bg-container', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Diagram Background:</label>
+                    <input type="color" id="bgDiagram" value="#ffffff" onchange="updateColor('--bg-diagram', this.value)">
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h3>Toolbar</h3>
+                <div class="config-item">
+                    <label>Toolbar Background:</label>
+                    <input type="color" id="bgToolbar" value="#2c3e50" onchange="updateColor('--bg-toolbar', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Toolbar Text:</label>
+                    <input type="color" id="textToolbar" value="#ffffff" onchange="updateColor('--text-toolbar', this.value)">
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h3>Buttons</h3>
+                <div class="config-item">
+                    <label>Primary Button:</label>
+                    <input type="color" id="btnPrimary" value="#3498db" onchange="updateColor('--btn-primary', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Success Button:</label>
+                    <input type="color" id="btnSuccess" value="#27ae60" onchange="updateColor('--btn-success', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Danger Button:</label>
+                    <input type="color" id="btnDanger" value="#e74c3c" onchange="updateColor('--btn-danger', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Warning Button:</label>
+                    <input type="color" id="btnWarning" value="#f39c12" onchange="updateColor('--btn-warning', this.value)">
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h3>Overlays & Panels</h3>
+                <div class="config-item">
+                    <label>Edit Overlay:</label>
+                    <input type="color" id="bgOverlay" value="#ffffff" onchange="updateColor('--bg-overlay', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Overlay Border:</label>
+                    <input type="color" id="borderOverlay" value="#3498db" onchange="updateColor('--border-overlay', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Code Panel:</label>
+                    <input type="color" id="bgCode" value="#2c3e50" onchange="updateColor('--bg-code', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Code Input:</label>
+                    <input type="color" id="bgCodeInput" value="#34495e" onchange="updateColor('--bg-code-input', this.value)">
+                </div>
+            </div>
+
+            <div class="config-section">
+                <h3>Status Bar</h3>
+                <div class="config-item">
+                    <label>Status Background:</label>
+                    <input type="color" id="bgStatus" value="#ecf0f1" onchange="updateColor('--bg-status', this.value)">
+                </div>
+                <div class="config-item">
+                    <label>Status Text:</label>
+                    <input type="color" id="textStatus" value="#7f8c8d" onchange="updateColor('--text-status', this.value)">
+                </div>
+            </div>
+        </div>
+
+        <div class="config-actions">
+            <button class="reset-btn" onclick="resetTheme()">Reset Theme</button>
+            <button class="close-btn" onclick="toggleConfigSidebar()">Close</button>
+        </div>
+    </div>
+
+    <script>
+        // State management
+        let diagramData = {
+            nodes: [
+                { id: 'A', label: 'Unit', shape: 'rect', color: '#3498db', size: 1 },
+                { id: 'B', label: 'PC', shape: 'rect', color: '#e74c3c', size: 1 },
+                { id: 'C', label: 'Router', shape: 'rect', color: '#27ae60', size: 1 }
+            ],
+            connections: [
+                { from: 'A', to: 'B' },
+                { from: 'B', to: 'C' },
+                { from: 'A', to: 'C' }
+            ]
+        };
+
+        let currentMode = 'select'; // select, connect, disconnect
+        let selectedNodeId = null;
+        let sourceNodeId = null;
+        let editingNodeId = null;
+        let nodeCounter = 4; // Next node will be D
+        let diagramCounter = 0;
+
+        // --- Multi-select support ---
+        let multiSelectedNodeIds = [];
+
+        // Initialize Mermaid
+        mermaid.initialize({
+            startOnLoad: false,
+            theme: 'default',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            }
+        });
+
+        // Generate Mermaid code from data
+        function generateMermaidCode() {
+            let code = 'graph TD\n';
+            
+            // Add node definitions with shapes
+            diagramData.nodes.forEach(node => {
+                const shape = getNodeShapeSymbols(node.shape || 'rect');
+                code += `    ${node.id}${shape.start}${node.label}${shape.end}\n`;
+            });
+            
+            // Add connections
+            diagramData.connections.forEach(conn => {
+                code += `    ${conn.from} --> ${conn.to}\n`;
+            });
+            
+            // Add styling using Mermaid's classDef syntax
+            diagramData.nodes.forEach((node, index) => {
+                const color = node.color || '#3498db';
+                const size = node.size || 1;
+                const fontSize = Math.round(14 * size);
+                const strokeWidth = Math.round(2 * size);
+                
+                code += `    classDef node${index} fill:${color},stroke:#333,stroke-width:${strokeWidth}px,color:#fff,font-size:${fontSize}px\n`;
+                code += `    class ${node.id} node${index}\n`;
+            });
+            
+            return code;
+        }
+        
+        // Get shape symbols for Mermaid syntax
+        function getNodeShapeSymbols(shape) {
+            const shapes = {
+                'rect': { start: '[', end: ']' },
+                'round': { start: '(', end: ')' },
+                'circle': { start: '((', end: '))' },
+                'rhombus': { start: '{', end: '}' },
+                'hexagon': { start: '{{', end: '}}' },
+                'stadium': { start: '([', end: '])' }
+            };
+            return shapes[shape] || shapes['rect'];
+        }
+
+        // Render the diagram
+        async function renderDiagram() {
+            try {
+                const code = generateMermaidCode();
+                document.getElementById('codeEditor').value = code;
+                
+                const diagramId = `diagram-${diagramCounter++}`;
+                const { svg } = await mermaid.render(diagramId, code);
+                
+                const diagramContainer = document.getElementById('diagram');
+                diagramContainer.innerHTML = svg;
+                
+                // Make nodes interactive after a short delay to ensure DOM is ready
+                setTimeout(makeNodesInteractive, 100);
+                
+                showFeedback('Diagram updated', 'success');
+                updateStatus('Diagram rendered successfully');
+                
+            } catch (error) {
+                console.error('Render error:', error);
+                showFeedback('Error rendering diagram', 'error');
+                updateStatus('Error: Failed to render diagram');
+            }
+        }
+
+        // Update makeNodesInteractive to support multi-select
+        function makeNodesInteractive() {
+            const svg = document.querySelector('#diagram svg');
+            if (!svg) {
+                console.error('SVG not found');
+                return;
+            }
+
+            // Find all node groups in the SVG
+            const nodeGroups = svg.querySelectorAll('g.node');
+            
+            nodeGroups.forEach((nodeGroup, index) => {
+                const nodeId = extractNodeId(nodeGroup, index);
+                if (!nodeId) return;
+
+                nodeGroup.classList.add('node-interactive');
+                nodeGroup.setAttribute('data-node-id', nodeId);
+
+                nodeGroup.replaceWith(nodeGroup.cloneNode(true));
+                const freshNode = svg.querySelector(`g.node[data-node-id="${nodeId}"]`);
+
+                // Add event listeners
+                freshNode.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    handleNodeClick(nodeId, freshNode, e);
+                });
+
+                freshNode.addEventListener('dblclick', (e) => {
+                    e.stopPropagation();
+                    if (currentMode === 'select') {
+                        startEdit(nodeId, e);
+                    }
+                });
+            });
+
+            document.addEventListener('click', handleOutsideClick);
+        }
+
+        // Extract node ID from SVG group
+        function extractNodeId(nodeGroup, fallbackIndex) {
+            // Try multiple ways to get the node ID
+            const classes = nodeGroup.className.baseVal;
+            const id = nodeGroup.id;
+            
+            // Look for patterns in class names or IDs
+            if (classes.includes('node')) {
+                // Try to extract from id attribute
+                const match = id.match(/flowchart-(\w+)-\d+/);
+                if (match) return match[1];
+            }
+            
+            // Fallback to using the order of nodes
+            const nodeIds = diagramData.nodes.map(n => n.id);
+            return nodeIds[fallbackIndex] || null;
+        }
+
+        // --- Enhanced node click handler ---
+        function handleNodeClick(nodeId, nodeElement, event) {
+            if (currentMode === 'select') {
+                selectNode(nodeId, nodeElement, event);
+            } else if (currentMode === 'connect') {
+                handleConnectionClickMulti(nodeId, nodeElement, event);
+            } else if (currentMode === 'disconnect') {
+                handleDisconnectionClickMulti(nodeId, nodeElement, event);
+            }
+        }
+
+        // Enhanced selection for multi-select
+        function selectNode(nodeId, nodeElement, event) {
+            if (event && (event.ctrlKey || event.metaKey)) {
+                // Multi-select
+                if (!multiSelectedNodeIds.includes(nodeId)) {
+                    multiSelectedNodeIds.push(nodeId);
+                    nodeElement.classList.add('node-selected');
+                } else {
+                    // Deselect if already selected
+                    multiSelectedNodeIds = multiSelectedNodeIds.filter(id => id !== nodeId);
+                    nodeElement.classList.remove('node-selected');
+                }
+                updateStatus(`Selected: ${multiSelectedNodeIds.map(getNodeLabel).join(', ')}`);
+            } else {
+                // Single select
+                clearSelection();
+                multiSelectedNodeIds = [nodeId];
+                nodeElement.classList.add('node-selected');
+                updateStatus(`Selected: ${getNodeLabel(nodeId)}`);
+            }
+            selectedNodeId = nodeId;
+        }
+
+        function clearSelection() {
+            document.querySelectorAll('.node-selected').forEach(node => {
+                node.classList.remove('node-selected');
+            });
+            multiSelectedNodeIds = [];
+            selectedNodeId = null;
+        }
+
+        // Get node label by ID
+        function getNodeLabel(nodeId) {
+            const node = diagramData.nodes.find(n => n.id === nodeId);
+            return node ? node.label : 'Unknown';
+        }
+
+        // Start editing a node
+        function startEdit(nodeId, event) {
+            editingNodeId = nodeId;
+            const overlay = document.getElementById('editOverlay');
+            const input = document.getElementById('editInput');
+            const shapeSelect = document.getElementById('shapeSelect');
+            const colorPicker = document.getElementById('colorPicker');
+            const hexInput = document.getElementById('hexInput');
+            const sizeSlider = document.getElementById('sizeSlider');
+            const sizeValue = document.getElementById('sizeValue');
+            
+            const node = diagramData.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+            
+            // Set current values
+            input.value = node.label;
+            shapeSelect.value = node.shape || 'rect';
+            colorPicker.value = node.color || '#3498db';
+            hexInput.value = node.color || '#3498db';
+            sizeSlider.value = node.size || 1;
+            sizeValue.textContent = (node.size || 1).toFixed(1) + 'x';
+            
+            // Update recent colors display
+            updateRecentColorsDisplay();
+            
+            // Position overlay near the click
+            const rect = document.getElementById('diagram').getBoundingClientRect();
+            overlay.style.left = Math.min(event.clientX - rect.left, rect.width - 270) + 'px';
+            overlay.style.top = Math.min(event.clientY - rect.top, rect.height - 150) + 'px';
+            overlay.style.display = 'block';
+            
+            input.focus();
+            input.select();
+            
+            updateStatus('Editing node properties...');
+        }
+
+        // Save edit
+        function saveEdit() {
+            if (!editingNodeId) return;
+            
+            const newLabel = document.getElementById('editInput').value.trim();
+            const newShape = document.getElementById('shapeSelect').value;
+            const newColor = document.getElementById('colorPicker').value;
+            const newSize = parseFloat(document.getElementById('sizeSlider').value);
+            
+            if (newLabel) {
+                // Update node in data
+                const node = diagramData.nodes.find(n => n.id === editingNodeId);
+                if (node) {
+                    node.label = newLabel;
+                    node.shape = newShape;
+                    node.color = newColor;
+                    node.size = newSize;
+                    
+                    // Add color to recent colors
+                    addToRecentColors(newColor);
+                    
+                    renderDiagram();
+                    showFeedback(`Updated: ${newLabel}`, 'success');
+                }
+            }
+            cancelEdit();
+        }
+
+        // Cancel edit
+        function cancelEdit() {
+            document.getElementById('editOverlay').style.display = 'none';
+            editingNodeId = null;
+            updateStatus('Edit cancelled');
+        }
+
+        // Add new node
+        function addNode() {
+            const nodeId = String.fromCharCode(65 + (nodeCounter - 1)); // A, B, C, D...
+            const label = `Node ${nodeId}`;
+            
+            diagramData.nodes.push({
+                id: nodeId,
+                label: label,
+                shape: 'rect',
+                color: '#3498db',
+                size: 1
+            });
+            
+            nodeCounter++;
+            renderDiagram();
+            showFeedback(`Added: ${label}`, 'success');
+        }
+
+        // Toggle connection mode
+        function toggleConnectionMode() {
+            if (currentMode === 'connect') {
+                exitConnectionMode();
+            } else {
+                if (currentMode === 'disconnect') {
+                    exitDisconnectionMode();
+                }
+                enterConnectionMode();
+            }
+        }
+
+        // Toggle disconnection mode
+        function toggleDisconnectionMode() {
+            if (currentMode === 'disconnect') {
+                exitDisconnectionMode();
+            } else {
+                if (currentMode === 'connect') {
+                    exitConnectionMode();
+                }
+                enterDisconnectionMode();
+            }
+        }
+
+        function enterConnectionMode() {
+            currentMode = 'connect';
+            sourceNodeId = null;
+            clearSelection();
+            
+            document.getElementById('connectBtn').classList.add('active');
+            document.querySelector('.diagram-container').classList.add('connecting');
+            document.getElementById('modeIndicator').textContent = 'Connection Mode: Click source, then target';
+            updateStatus('Connection mode: Click source node, then target node');
+        }
+
+        function exitConnectionMode() {
+            currentMode = 'select';
+            sourceNodeId = null;
+            
+            document.getElementById('connectBtn').classList.remove('active');
+            document.querySelector('.diagram-container').classList.remove('connecting');
+            document.getElementById('modeIndicator').textContent = 'Click nodes to edit • Double-click to rename';
+            
+            // Clear source selection
+            clearSourceSelection();
+            
+            updateStatus('Selection mode active');
+        }
+
+        function enterDisconnectionMode() {
+            currentMode = 'disconnect';
+            sourceNodeId = null;
+            clearSelection();
+            
+            document.getElementById('disconnectBtn').classList.add('disconnect-active');
+            document.querySelector('.diagram-container').classList.add('connecting');
+            document.getElementById('modeIndicator').textContent = 'Disconnection Mode: Click source, then target to remove connection';
+            updateStatus('Disconnection mode: Click two connected nodes to remove connection');
+        }
+
+        function exitDisconnectionMode() {
+            currentMode = 'select';
+            sourceNodeId = null;
+            
+            document.getElementById('disconnectBtn').classList.remove('disconnect-active');
+            document.querySelector('.diagram-container').classList.remove('connecting');
+            document.getElementById('modeIndicator').textContent = 'Click nodes to edit • Double-click to rename';
+            
+            // Clear source selection
+            clearSourceSelection();
+            
+            updateStatus('Selection mode active');
+        }
+
+        // Handle connection clicks
+        function handleConnectionClick(nodeId, nodeElement) {
+            if (!sourceNodeId) {
+                // Select source
+                sourceNodeId = nodeId;
+                clearSourceSelection();
+                nodeElement.classList.add('source-selected');
+                updateStatus(`Source selected: ${getNodeLabel(nodeId)}. Click target node.`);
+            } else if (sourceNodeId !== nodeId) {
+                // Create connection
+                createConnection(sourceNodeId, nodeId);
+                exitConnectionMode();
+            } else {
+                // Clicked same node, deselect
+                clearSourceSelection();
+                sourceNodeId = null;
+                updateStatus('Source deselected. Click a node to select source.');
+            }
+        }
+
+        // Multi-connect logic
+        let connectFirstSelection = [];
+        let connectSecondSelection = [];
+
+        function handleConnectionClickMulti(nodeId, nodeElement, event) {
+            if (event && (event.ctrlKey || event.metaKey)) {
+                // Multi-select phase
+                if (!connectFirstSelection.includes(nodeId)) {
+                    connectFirstSelection.push(nodeId);
+                    nodeElement.classList.add('source-selected');
+                } else {
+                    connectFirstSelection = connectFirstSelection.filter(id => id !== nodeId);
+                    nodeElement.classList.remove('source-selected');
+                }
+                updateStatus(`Selected for connection: ${connectFirstSelection.map(getNodeLabel).join(', ')}`);
+                return;
+            }
+
+            // If first selection is empty, treat as first selection
+            if (connectFirstSelection.length === 0) {
+                connectFirstSelection = [nodeId];
+                clearSourceSelection();
+                nodeElement.classList.add('source-selected');
+                updateStatus(`Source selected: ${getNodeLabel(nodeId)}. Ctrl+Click to select more, or click target node.`);
+                return;
+            }
+
+            // If first selection is not empty and clicked node is not in it, treat as second selection
+            if (!connectFirstSelection.includes(nodeId)) {
+                // If ctrl is held, allow multi-target selection
+                if (event && (event.ctrlKey || event.metaKey)) {
+                    if (!connectSecondSelection.includes(nodeId)) {
+                        connectSecondSelection.push(nodeId);
+                        nodeElement.classList.add('source-selected');
+                    } else {
+                        connectSecondSelection = connectSecondSelection.filter(id => id !== nodeId);
+                        nodeElement.classList.remove('source-selected');
+                    }
+                    updateStatus(`Targets selected: ${connectSecondSelection.map(getNodeLabel).join(', ')}`);
+                    return;
+                } else {
+                    // If ctrl is not held, treat as final target(s)
+                    connectSecondSelection = [nodeId];
+                }
+
+                // Perform connections
+                if (connectFirstSelection.length === 1 && connectSecondSelection.length > 1) {
+                    // One source, multiple targets
+                    connectSecondSelection.forEach(targetId => {
+                        if (targetId !== connectFirstSelection[0]) {
+                            createConnection(connectFirstSelection[0], targetId);
+                        }
+                    });
+                } else if (connectFirstSelection.length > 1 && connectSecondSelection.length === 1) {
+                    // Multiple sources, one target
+                    connectFirstSelection.forEach(sourceId => {
+                        if (sourceId !== connectSecondSelection[0]) {
+                            createConnection(sourceId, connectSecondSelection[0]);
+                        }
+                    });
+                } else if (connectFirstSelection.length > 1 && connectSecondSelection.length > 1) {
+                    // Many-to-many (optional, or just connect all pairs)
+                    connectFirstSelection.forEach(sourceId => {
+                        connectSecondSelection.forEach(targetId => {
+                            if (sourceId !== targetId) {
+                                createConnection(sourceId, targetId);
+                            }
+                        });
+                    });
+                } else if (connectFirstSelection.length === 1 && connectSecondSelection.length === 1) {
+                    if (connectFirstSelection[0] !== connectSecondSelection[0]) {
+                        createConnection(connectFirstSelection[0], connectSecondSelection[0]);
+                    }
+                }
+
+                exitConnectionMode();
+                connectFirstSelection = [];
+                connectSecondSelection = [];
+            }
+        }
+
+        function clearSourceSelection() {
+            document.querySelectorAll('.source-selected').forEach(node => {
+                node.classList.remove('source-selected');
+            });
+            document.querySelectorAll('.source-selected-disconnect').forEach(node => {
+                node.classList.remove('source-selected-disconnect');
+            });
+            connectFirstSelection = [];
+            connectSecondSelection = [];
+        }
+
+        // Handle disconnection clicks
+        function handleDisconnectionClick(nodeId, nodeElement) {
+            if (!sourceNodeId) {
+                // Select source
+                sourceNodeId = nodeId;
+                clearSourceSelection();
+                nodeElement.classList.add('source-selected-disconnect');
+                updateStatus(`Source selected: ${getNodeLabel(nodeId)}. Click target node to disconnect.`);
+            } else if (sourceNodeId !== nodeId) {
+                // Remove connection
+                removeConnection(sourceNodeId, nodeId);
+                exitDisconnectionMode();
+            } else {
+                // Clicked same node, deselect
+                clearSourceSelection();
+                sourceNodeId = null;
+                updateStatus('Source deselected. Click a node to select source.');
+            }
+        }
+
+        // Multi-disconnect logic
+        let disconnectFirstSelection = [];
+        let disconnectSecondSelection = [];
+
+        function handleDisconnectionClickMulti(nodeId, nodeElement, event) {
+            if (event && (event.ctrlKey || event.metaKey)) {
+                // Multi-select phase
+                if (!disconnectFirstSelection.includes(nodeId)) {
+                    disconnectFirstSelection.push(nodeId);
+                    nodeElement.classList.add('source-selected-disconnect');
+                } else {
+                    disconnectFirstSelection = disconnectFirstSelection.filter(id => id !== nodeId);
+                    nodeElement.classList.remove('source-selected-disconnect');
+                }
+                updateStatus(`Selected for disconnection: ${disconnectFirstSelection.map(getNodeLabel).join(', ')}`);
+                return;
+            }
+
+            // If first selection is empty, treat as first selection
+            if (disconnectFirstSelection.length === 0) {
+                disconnectFirstSelection = [nodeId];
+                clearSourceSelection();
+                nodeElement.classList.add('source-selected-disconnect');
+                updateStatus(`Source selected: ${getNodeLabel(nodeId)}. Ctrl+Click to select more, or click target node.`);
+                return;
+            }
+
+            // If first selection is not empty and clicked node is not in it, treat as second selection
+            if (!disconnectFirstSelection.includes(nodeId)) {
+                // If ctrl is held, allow multi-target selection
+                if (event && (event.ctrlKey || event.metaKey)) {
+                    if (!disconnectSecondSelection.includes(nodeId)) {
+                        disconnectSecondSelection.push(nodeId);
+                        nodeElement.classList.add('source-selected-disconnect');
+                    } else {
+                        disconnectSecondSelection = disconnectSecondSelection.filter(id => id !== nodeId);
+                        nodeElement.classList.remove('source-selected-disconnect');
+                    }
+                    updateStatus(`Targets selected: ${disconnectSecondSelection.map(getNodeLabel).join(', ')}`);
+                    return;
+                } else {
+                    // If ctrl is not held, treat as final target(s)
+                    disconnectSecondSelection = [nodeId];
+                }
+
+                // Perform disconnections
+                if (disconnectFirstSelection.length === 1 && disconnectSecondSelection.length > 1) {
+                    // One source, multiple targets
+                    disconnectSecondSelection.forEach(targetId => {
+                        if (targetId !== disconnectFirstSelection[0]) {
+                            removeConnection(disconnectFirstSelection[0], targetId);
+                        }
+                    });
+                } else if (disconnectFirstSelection.length > 1 && disconnectSecondSelection.length === 1) {
+                    // Multiple sources, one target
+                    disconnectFirstSelection.forEach(sourceId => {
+                        if (sourceId !== disconnectSecondSelection[0]) {
+                            removeConnection(sourceId, disconnectSecondSelection[0]);
+                        }
+                    });
+                } else if (disconnectFirstSelection.length > 1 && disconnectSecondSelection.length > 1) {
+                    // Many-to-many (optional, or just disconnect all pairs)
+                    disconnectFirstSelection.forEach(sourceId => {
+                        disconnectSecondSelection.forEach(targetId => {
+                            if (sourceId !== targetId) {
+                                removeConnection(sourceId, targetId);
+                            }
+                        });
+                    });
+                } else if (disconnectFirstSelection.length === 1 && disconnectSecondSelection.length === 1) {
+                    if (disconnectFirstSelection[0] !== disconnectSecondSelection[0]) {
+                        removeConnection(disconnectFirstSelection[0], disconnectSecondSelection[0]);
+                    }
+                }
+
+                exitDisconnectionMode();
+                disconnectFirstSelection = [];
+                disconnectSecondSelection = [];
+            }
+        }
+
+        // Remove connection
+        function removeConnection(fromId, toId) {
+            // Check if connection exists (both directions)
+            const directExists = diagramData.connections.findIndex(conn => 
+                conn.from === fromId && conn.to === toId
+            );
+            const reverseExists = diagramData.connections.findIndex(conn => 
+                conn.from === toId && conn.to === fromId
+            );
+            
+            if (directExists !== -1) {
+                diagramData.connections.splice(directExists, 1);
+                renderDiagram();
+                showFeedback(`Disconnected: ${getNodeLabel(fromId)} → ${getNodeLabel(toId)}`, 'success');
+            } else if (reverseExists !== -1) {
+                diagramData.connections.splice(reverseExists, 1);
+                renderDiagram();
+                showFeedback(`Disconnected: ${getNodeLabel(toId)} → ${getNodeLabel(fromId)}`, 'success');
+            } else {
+                showFeedback('No connection exists between these nodes', 'error');
+            }
+        }
+
+        // Create connection
+        function createConnection(fromId, toId) {
+            // Check if connection already exists
+            const exists = diagramData.connections.some(conn => 
+                conn.from === fromId && conn.to === toId
+            );
+            
+            if (exists) {
+                showFeedback('Connection already exists', 'error');
+                return;
+            }
+            
+            diagramData.connections.push({ from: fromId, to: toId });
+            renderDiagram();
+            showFeedback(`Connected: ${getNodeLabel(fromId)} → ${getNodeLabel(toId)}`, 'success');
+        }
+
+        // Delete selected node
+        function deleteSelected() {
+            if (!selectedNodeId) {
+                showFeedback('No node selected', 'error');
+                return;
+            }
+            
+            const nodeLabel = getNodeLabel(selectedNodeId);
+            
+            // Remove node
+            diagramData.nodes = diagramData.nodes.filter(n => n.id !== selectedNodeId);
+            
+            // Remove all connections involving this node
+            diagramData.connections = diagramData.connections.filter(conn => 
+                conn.from !== selectedNodeId && conn.to !== selectedNodeId
+            );
+            
+            selectedNodeId = null;
+            renderDiagram();
+            showFeedback(`Deleted: ${nodeLabel}`, 'success');
+        }
+
+        // Code panel
+        function toggleCodePanel() {
+            const panel = document.getElementById('codePanel');
+            panel.classList.toggle('active');
+            
+            if (panel.classList.contains('active')) {
+                document.getElementById('codeEditor').value = generateMermaidCode();
+            }
+        }
+
+        function applyCode() {
+            try {
+                const code = document.getElementById('codeEditor').value;
+                parseMermaidCode(code);
+                renderDiagram();
+                showFeedback('Code applied successfully', 'success');
+            } catch (error) {
+                showFeedback('Error parsing code', 'error');
+                console.error('Parse error:', error);
+            }
+        }
+
+        // Parse Mermaid code back to data
+        function parseMermaidCode(code) {
+            const lines = code.split('\n').map(line => line.trim()).filter(line => line);
+            
+            diagramData.nodes = [];
+            diagramData.connections = [];
+            
+            lines.forEach(line => {
+                // Parse node definitions with various shapes
+                const nodePatterns = [
+                    { pattern: /^(\w+)\[([^\]]+)\]$/, shape: 'rect' },
+                    { pattern: /^(\w+)\(([^)]+)\)$/, shape: 'round' },
+                    { pattern: /^(\w+)\(\(([^)]+)\)\)$/, shape: 'circle' },
+                    { pattern: /^(\w+)\{([^}]+)\}$/, shape: 'rhombus' },
+                    { pattern: /^(\w+)\{\{([^}]+)\}\}$/, shape: 'hexagon' },
+                    { pattern: /^(\w+)\(\[([^\]]+)\]\)$/, shape: 'stadium' }
+                ];
+                
+                for (const { pattern, shape } of nodePatterns) {
+                    const nodeMatch = line.match(pattern);
+                    if (nodeMatch) {
+                        diagramData.nodes.push({
+                            id: nodeMatch[1],
+                            label: nodeMatch[2] || nodeMatch[3], // Handle different capture groups
+                            shape: shape,
+                            color: '#3498db',
+                            size: 1
+                        });
+                        break;
+                    }
+                }
+                
+                // Parse connections: A --> B
+                const connMatch = line.match(/^(\w+)\s*-->\s*(\w+)$/);
+                if (connMatch) {
+                    diagramData.connections.push({
+                        from: connMatch[1],
+                        to: connMatch[2]
+                    });
+                }
+            });
+        }
+
+        // Export diagram
+        function exportDiagram() {
+            const data = {
+                mermaidCode: generateMermaidCode(),
+                diagramData: diagramData
+            };
+            
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'mermaid-diagram.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showFeedback('Diagram exported', 'success');
+        }
+
+        // Reset diagram
+        function resetDiagram() {
+            if (confirm('Reset diagram to original state?')) {
+                diagramData = {
+                    nodes: [
+                        { id: 'A', label: 'Unit', shape: 'rect', color: '#3498db', size: 1 },
+                        { id: 'B', label: 'PC', shape: 'rect', color: '#e74c3c', size: 1 },
+                        { id: 'C', label: 'Router', shape: 'rect', color: '#27ae60', size: 1 }
+                    ],
+                    connections: [
+                        { from: 'A', to: 'B' },
+                        { from: 'B', to: 'C' },
+                        { from: 'A', to: 'C' }
+                    ]
+                };
+                nodeCounter = 4;
+                selectedNodeId = null;
+                exitConnectionMode();
+                renderDiagram();
+                showFeedback('Diagram reset', 'success');
+            }
+        }
+
+        // UI feedback
+        function showFeedback(message, type = 'success') {
+            const feedback = document.getElementById('feedback');
+            feedback.textContent = message;
+            feedback.className = `feedback ${type}`;
+            feedback.classList.add('show');
+            
+            setTimeout(() => {
+                feedback.classList.remove('show');
+            }, 3000);
+        }
+
+        function updateStatus(message) {
+            document.getElementById('statusText').textContent = message;
+        }
+
+        // Handle outside clicks
+        function handleOutsideClick(e) {
+            if (!e.target.closest('.node-interactive') && 
+                !e.target.closest('.edit-overlay') && 
+                !e.target.closest('.toolbar')) {
+                clearSelection();
+                if (currentMode === 'select') {
+                    updateStatus('Ready • Click nodes to select • Double-click to edit');
+                }
+            }
+        }
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (editingNodeId) {
+                    cancelEdit();
+                } else if (currentMode === 'connect') {
+                    exitConnectionMode();
+                } else if (currentMode === 'disconnect') {
+                    exitDisconnectionMode();
+                }
+            } else if (e.key === 'Delete' && selectedNodeId && !editingNodeId) {
+                deleteSelected();
+            } else if (e.key === 'Enter' && editingNodeId) {
+                saveEdit();
+            }
+        });
+
+        // Handle edit input
+        document.getElementById('editInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                saveEdit();
+            }
+        });
+
+        // Recent colors management
+        let recentColors = [];
+        
+        function loadRecentColors() {
+            const saved = localStorage.getItem('mermaid-editor-recent-colors');
+            if (saved) {
+                recentColors = JSON.parse(saved);
+            } else {
+                // Default recent colors if none saved
+                recentColors = ['#3498db', '#e74c3c', '#27ae60', '#f39c12', '#9b59b6'];
+            }
+            updateRecentColorsDisplay();
+        }
+        
+        function saveRecentColors() {
+            localStorage.setItem('mermaid-editor-recent-colors', JSON.stringify(recentColors));
+        }
+        
+        function addToRecentColors(color) {
+            // Remove color if it already exists
+            recentColors = recentColors.filter(c => c.toLowerCase() !== color.toLowerCase());
+            // Add to beginning
+            recentColors.unshift(color.toUpperCase());
+            // Keep only last 5
+            recentColors = recentColors.slice(0, 5);
+            saveRecentColors();
+            updateRecentColorsDisplay();
+        }
+        
+        function updateRecentColorsDisplay() {
+            const container = document.getElementById('recentColors');
+            if (!container) return;
+            
+            container.innerHTML = '';
+            recentColors.forEach(color => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.style.cssText = `width: 30px; height: 30px; background: ${color}; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; margin: 0;`;
+                button.title = color;
+                button.onclick = () => setNodeColor(color);
+                container.appendChild(button);
+            });
+        }
+        
+        // Node styling helper functions
+        function setNodeColor(color) {
+            document.getElementById('colorPicker').value = color;
+            document.getElementById('hexInput').value = color;
+            addToRecentColors(color);
+        }
+        
+        // Update size display when slider changes
+        document.getElementById('sizeSlider').addEventListener('input', (e) => {
+            const value = parseFloat(e.target.value);
+            document.getElementById('sizeValue').textContent = value.toFixed(1) + 'x';
+        });
+        
+        // Color picker and hex input sync
+        document.addEventListener('DOMContentLoaded', () => {
+            const colorPicker = document.getElementById('colorPicker');
+            const hexInput = document.getElementById('hexInput');
+            
+            // Color picker changes hex input
+            colorPicker.addEventListener('input', (e) => {
+                hexInput.value = e.target.value.toUpperCase();
+            });
+            
+            // Hex input changes color picker
+            hexInput.addEventListener('input', (e) => {
+                let hex = e.target.value;
+                // Auto-add # if missing
+                if (hex && !hex.startsWith('#')) {
+                    hex = '#' + hex;
+                    e.target.value = hex;
+                }
+                
+                // Validate and apply hex color
+                if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+                    colorPicker.value = hex;
+                    e.target.style.borderColor = '#ddd';
+                } else if (hex.length > 1) {
+                    e.target.style.borderColor = '#e74c3c'; // Red border for invalid
+                } else {
+                    e.target.style.borderColor = '#ddd';
+                }
+            });
+            
+            // Format hex input on blur
+            hexInput.addEventListener('blur', (e) => {
+                let hex = e.target.value;
+                if (hex && !hex.startsWith('#')) {
+                    hex = '#' + hex;
+                }
+                if (/^#[0-9A-Fa-f]{3}$/.test(hex)) {
+                    // Convert 3-digit hex to 6-digit
+                    hex = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+                }
+                if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+                    e.target.value = hex.toUpperCase();
+                    colorPicker.value = hex;
+                    e.target.style.borderColor = '#ddd';
+                }
+            });
+        });
+        
+        // Config sidebar functions
+        function toggleConfigSidebar() {
+            const sidebar = document.getElementById('configSidebar');
+            sidebar.classList.toggle('open');
+        }
+        
+        function updateColor(property, value) {
+            document.documentElement.style.setProperty(property, value);
+            saveThemeToLocalStorage();
+        }
+        
+        function resetTheme() {
+            if (confirm('Reset all colors to default theme?')) {
+                const defaultColors = {
+                    '--bg-main': '#f5f5f5',
+                    '--bg-container': '#ffffff',
+                    '--bg-toolbar': '#2c3e50',
+                    '--text-toolbar': '#ffffff',
+                    '--btn-primary': '#3498db',
+                    '--btn-primary-hover': '#2980b9',
+                    '--btn-success': '#27ae60',
+                    '--btn-success-hover': '#229954',
+                    '--btn-danger': '#e74c3c',
+                    '--btn-danger-hover': '#c0392b',
+                    '--btn-warning': '#f39c12',
+                    '--btn-disconnect': '#e67e22',
+                    '--bg-diagram': '#ffffff',
+                    '--bg-overlay': '#ffffff',
+                    '--border-overlay': '#3498db',
+                    '--bg-status': '#ecf0f1',
+                    '--text-status': '#7f8c8d',
+                    '--bg-code': '#2c3e50',
+                    '--bg-code-input': '#34495e',
+                    '--border-code-input': '#4a5f7a',
+                    '--shadow-main': 'rgba(0,0,0,0.1)',
+                    '--shadow-overlay': 'rgba(0,0,0,0.2)'
+                };
+                
+                Object.entries(defaultColors).forEach(([property, value]) => {
+                    document.documentElement.style.setProperty(property, value);
+                });
+                
+                // Update input values
+                document.getElementById('bgMain').value = '#f5f5f5';
+                document.getElementById('bgContainer').value = '#ffffff';
+                document.getElementById('bgDiagram').value = '#ffffff';
+                document.getElementById('bgToolbar').value = '#2c3e50';
+                document.getElementById('textToolbar').value = '#ffffff';
+                document.getElementById('btnPrimary').value = '#3498db';
+                document.getElementById('btnSuccess').value = '#27ae60';
+                document.getElementById('btnDanger').value = '#e74c3c';
+                document.getElementById('btnWarning').value = '#f39c12';
+                document.getElementById('bgOverlay').value = '#ffffff';
+                document.getElementById('borderOverlay').value = '#3498db';
+                document.getElementById('bgCode').value = '#2c3e50';
+                document.getElementById('bgCodeInput').value = '#34495e';
+                document.getElementById('bgStatus').value = '#ecf0f1';
+                document.getElementById('textStatus').value = '#7f8c8d';
+                
+                saveThemeToLocalStorage();
+                showFeedback('Theme reset to default', 'success');
+            }
+        }
+        
+        function saveThemeToLocalStorage() {
+            const theme = {};
+            const inputs = document.querySelectorAll('#configSidebar input[type="color"]');
+            inputs.forEach(input => {
+                const property = input.getAttribute('onchange').match(/updateColor\('([^']+)'/)[1];
+                theme[property] = input.value;
+            });
+            localStorage.setItem('mermaid-editor-theme', JSON.stringify(theme));
+        }
+        
+        function loadThemeFromLocalStorage() {
+            const savedTheme = localStorage.getItem('mermaid-editor-theme');
+            if (savedTheme) {
+                const theme = JSON.parse(savedTheme);
+                Object.entries(theme).forEach(([property, value]) => {
+                    document.documentElement.style.setProperty(property, value);
+                    // Update corresponding input
+                    const input = document.querySelector(`input[onchange*="${property}"]`);
+                    if (input) {
+                        input.value = value;
+                    }
+                });
+            }
+        }
+        
+        // Initialize
+        loadThemeFromLocalStorage();
+        loadRecentColors();
+        renderDiagram();
+
+        function importCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+                let nodeMap = {}; // label -> id
+                let nextId = diagramData.nodes.length ? Math.max(...diagramData.nodes.map(n => n.id.charCodeAt(0))) + 1 : 65;
+                lines.forEach(row => {
+                    const items = row.split(',').map(s => s.trim()).filter(s => s);
+                    let prevId = null;
+                    items.forEach(label => {
+                        if (!nodeMap[label]) {
+                            // Create new node with default styling
+                            const id = String.fromCharCode(nextId++);
+                            diagramData.nodes.push({ 
+                                id, 
+                                label, 
+                                shape: 'rect', 
+                                color: '#3498db', 
+                                size: 1 
+                            });
+                            nodeMap[label] = id;
+                        }
+                        if (prevId) {
+                            // Create connection
+                            if (!diagramData.connections.some(c => c.from === prevId && c.to === nodeMap[label])) {
+                                diagramData.connections.push({ from: prevId, to: nodeMap[label] });
+                            }
+                        }
+                        prevId = nodeMap[label];
+                    });
+                });
+                nodeCounter = nextId - 64;
+                renderDiagram();
+                showFeedback('CSV imported', 'success');
+            };
+            reader.readAsText(file);
+        }
+    </script>
+</body>
+</html>
